@@ -89,6 +89,8 @@ model User {
   incidentAttachments   IncidentAttachment[]
   attachments   Attachment[]
   osintAlerts     OsintAlert[]
+  vendorVerifications VendorVerification[]
+  backgroundCheckRequests BackgroundCheckRequest[]
 }
 
 // ─── Employee Management ──────────────────────────────────────────
@@ -300,13 +302,14 @@ model OsintSource {
   id          String   @id @default(uuid())
   name        String
   type        OsintSourceType
-  target      String   // e.g. github org name, RSS URL, domain
+  target      String   // e.g. github org name, RSS URL, domain, vendor name
   isEnabled   Boolean  @default(true)
   apiKey      String?  // optional, for sources that need a public API key
   lastCollectedAt DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   collections OsintCollection[]
+  vendorVerifications VendorVerification[]
   @@index([type])
   @@index([isEnabled])
 }
@@ -318,7 +321,155 @@ enum OsintSourceType {
   DOMAIN
   IP_ADDRESS
   USERNAME
+  VENDOR_ORG
+  DOMAIN_VERIFY
 }
+
+// ─── Vendor / Organizational Verification ─────────────────────────────
+
+model VendorVerification {
+  id          String   @id @default(uuid())
+  sourceId    String?
+  source      OsintSource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  vendorName  String
+  domain      String?
+  status      VendorVerificationStatus @default(PENDING)
+  riskScore   Int      @default(0) // 0-100
+  riskLevel   VendorRiskLevel @default(LOW)
+  verifiedAt  DateTime?
+  verifiedById String?
+  verifiedBy  User? @relation(fields: [verifiedById], references: [id], onDelete: SetNull)
+  findings    VendorFinding[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([vendorName])
+  @@index([status])
+  @@index([riskLevel])
+}
+
+enum VendorVerificationStatus {
+  PENDING
+  VERIFIED
+  FLAGGED
+  FAILED
+}
+
+enum VendorRiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model VendorFinding {
+  id          String   @id @default(uuid())
+  verificationId String
+  verification VendorVerification @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  severity    VendorRiskLevel @default(LOW)
+  category    String   // e.g. 'domain_age', 'ssl_cert', 'business_registry', 'exposed_infra'
+  evidence    Json?    // raw data supporting the finding
+  createdAt   DateTime @default(now())
+  @@index([verificationId])
+  @@index([severity])
+}
+
+// ─── Third-Party Background Check Integration ─────────────────────────
+
+model BackgroundCheckProvider {
+  id          String   @id @default(uuid())
+  name        String   // e.g. 'Checkr', 'HireRight', 'Sterling'
+  apiKey      String?  // encrypted API key
+  apiSecret   String?  // encrypted API secret
+  baseUrl     String?
+  isActive    Boolean  @default(true)
+  requests    BackgroundCheckRequest[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+enum BackgroundCheckStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum BackgroundCheckPackage {
+  BASIC
+  STANDARD
+  PREMIUM
+  CUSTOM
+}
+
+model BackgroundCheckRequest {
+  id          String   @id @default(uuid())
+  providerId  String
+  provider    BackgroundCheckProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  subjectName String
+  subjectEmail String?
+  packageType BackgroundCheckPackage @default(BASIC)
+  status      BackgroundCheckStatus @default(PENDING)
+  externalId  String?  // provider's reference ID
+  resultUrl   String?  // provider's result URL
+  consentGiven Boolean @default(false)
+  consentDate DateTime?
+  consentIp   String?
+  requestedById String
+  requestedBy User   @relation(fields: [requestedById], references: [id])
+  results     BackgroundCheckResult?
+  consentRecords ConsentRecord[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([providerId])
+  @@index([status])
+  @@index([subjectEmail])
+}
+
+model BackgroundCheckResult {
+  id          String   @id @default(uuid())
+  requestId   String   @unique
+  request     BackgroundCheckRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  providerReportId String?
+  overallStatus String? // 'clear', 'consider', 'attention'
+  summary     String?
+  rawData     Json?    // full provider response
+  criminalRecord Boolean?
+  civilRecord Boolean?
+  sexOffenderRegistry Boolean?
+  globalWatchlist Boolean?
+  nationalSexOffender Boolean?
+  countyCriminal Boolean?
+  federalCriminal Boolean?
+  employmentVerification Boolean?
+  educationVerification Boolean?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([requestId])
+}
+
+// ─── Consent Audit Trail ──────────────────────────────────────────────
+
+model ConsentRecord {
+  id          String   @id @default(uuid())
+  subjectName String
+  subjectEmail String?
+  subjectIp   String?
+  consentType String   // 'employment', 'vendor', 'tenant', 'contractor'
+  consentGiven Boolean @default(false)
+  consentDate DateTime
+  consentMethod String // 'electronic', 'paper', 'verbal'
+  consentDocumentUrl String?
+  backgroundCheckRequestId String?
+  backgroundCheckRequest BackgroundCheckRequest? @relation(fields: [backgroundCheckRequestId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  @@index([subjectEmail])
+  @@index([consentType])
+}
+
+// ─── Manual Crime Data for Pusiknas Heatmap ─────────────────────────
 
 model OsintCollection {
   id          String   @id @default(uuid())

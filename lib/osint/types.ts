@@ -7,6 +7,8 @@ export type OsintSourceType =
   | 'DOMAIN'
   | 'IP_ADDRESS'
   | 'USERNAME'
+  | 'VENDOR_ORG'
+  | 'DOMAIN_VERIFY'
 
 export type OsintCollectionStatus = 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED'
 
@@ -67,6 +69,7 @@ export interface OsintStats {
   enabledSources: number
   totalCollections: number
   totalFindings: number
+  totalVendorVerifications: number
   findingsBySeverity: Record<OsintSeverity, number>
   findingsByCategory: Record<OsintCategory, number>
   recentFindings: OsintFindingInput[]

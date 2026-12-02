@@ -5,7 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Sidebar } from "@/components/Sidebar";
 
 type Severity = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-type SourceType = "GITHUB_ORG" | "GITHUB_REPO" | "RSS_FEED" | "DOMAIN" | "IP_ADDRESS" | "USERNAME";
+type SourceType = "GITHUB_ORG" | "GITHUB_REPO" | "RSS_FEED" | "DOMAIN" | "IP_ADDRESS" | "USERNAME" | "VENDOR_ORG" | "DOMAIN_VERIFY";
 
 interface OsintSource {
   id: string;
@@ -80,6 +80,13 @@ export default function OsintPage() {
   const [filterCategory, setFilterCategory] = useState<string>("ALL");
   const [filterSourceType, setFilterSourceType] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [vendorVerifications, setVendorVerifications] = useState<any[]>([]);
+  const [vendorLoading, setVendorLoading] = useState(false);
+  const [vendorFormOpen, setVendorFormOpen] = useState(false);
+  const [newVendor, setNewVendor] = useState({
+    vendorName: "",
+    domain: "",
+  });
 
   const SEVERITY_OPTIONS: Severity[] = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
   const SOURCE_TYPE_OPTIONS: SourceType[] = [
@@ -89,6 +96,8 @@ export default function OsintPage() {
     "DOMAIN",
     "IP_ADDRESS",
     "USERNAME",
+    "VENDOR_ORG",
+    "DOMAIN_VERIFY",
   ];
 
   const fetchStats = useCallback(async () => {
@@ -134,13 +143,28 @@ export default function OsintPage() {
     }
   }, [filterSeverity, filterCategory, filterSourceType, searchQuery]);
 
+  const fetchVendorVerifications = useCallback(async () => {
+    try {
+      setVendorLoading(true);
+      const res = await fetch("/api/osint/vendor");
+      if (!res.ok) throw new Error("Failed to fetch vendor verifications");
+      const data = await res.json();
+      setVendorVerifications(data.verifications || []);
+    } catch (err) {
+      console.error("[OSINT] vendor verification error:", err);
+    } finally {
+      setVendorLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!authLoading && user && user.role === "ADMIN") {
       fetchStats();
       fetchSources();
       fetchFindings();
+      fetchVendorVerifications();
     }
-  }, [authLoading, user, fetchStats, fetchSources, fetchFindings]);
+  }, [authLoading, user, fetchStats, fetchSources, fetchFindings, fetchVendorVerifications]);
 
   const handleCollectAll = async () => {
     setCollecting(true);
@@ -229,6 +253,36 @@ export default function OsintPage() {
     }
   };
 
+  const handleVerifyVendor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setVendorLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/osint/vendor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          vendorName: newVendor.vendorName,
+          domain: newVendor.domain || undefined,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || "Failed to verify vendor");
+      }
+      const data = await res.json();
+      setVendorFormOpen(false);
+      setNewVendor({ vendorName: "", domain: "" });
+      setSuccess(`Vendor "${data.verification.vendorName}" verified — Risk: ${data.verification.riskLevel}`);
+      fetchVendorVerifications();
+      fetchStats();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to verify vendor");
+    } finally {
+      setVendorLoading(false);
+    }
+  };
+
   const severityLabel = (s: Severity) => {
     const labels: Record<Severity, string> = {
       LOW: "Low",
@@ -297,6 +351,12 @@ export default function OsintPage() {
                 className="rounded-xl px-3 py-2.5 text-sm bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 hover:text-white transition"
               >
                 + Add Source
+              </button>
+              <button
+                onClick={() => setVendorFormOpen(true)}
+                className="rounded-xl px-3 py-2.5 text-sm bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 hover:text-white transition"
+              >
+                🏢 Verify Vendor
               </button>
             </div>
           </div>
@@ -513,6 +573,81 @@ export default function OsintPage() {
               </table>
             </div>
           </section>
+
+          {/* Vendor Verification Section */}
+          <section className="mb-6">
+            <div className="flex flex-col md:flex-row justify-between items-end gap-4 mb-4">
+              <h2 className="text-lg font-semibold text-white">Vendor Verification</h2>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/5 overflow-hidden">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="border-b border-white/10 bg-white/5">
+                    <th className="px-4 py-3 text-xs font-medium text-slate-400 uppercase">Vendor</th>
+                    <th className="px-4 py-3 text-xs font-medium text-slate-400 uppercase">Domain</th>
+                    <th className="px-4 py-3 text-xs font-medium text-slate-400 uppercase">Status</th>
+                    <th className="px-4 py-3 text-xs font-medium text-slate-400 uppercase">Risk Score</th>
+                    <th className="px-4 py-3 text-xs font-medium text-slate-400 uppercase">Risk Level</th>
+                    <th className="px-4 py-3 text-xs font-medium text-slate-400 uppercase">Verified At</th>
+                    <th className="px-4 py-3 text-xs font-medium text-slate-400 uppercase">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {vendorVerifications.map((v) => {
+                    const riskColor =
+                      v.riskLevel === "CRITICAL"
+                        ? "bg-red-900/30 text-red-300 border border-red-700/50"
+                        : v.riskLevel === "HIGH"
+                          ? "bg-orange-900/30 text-orange-300 border border-orange-700/50"
+                          : v.riskLevel === "MEDIUM"
+                            ? "bg-yellow-900/30 text-yellow-300 border border-yellow-700/50"
+                            : "bg-gray-900/30 text-gray-400 border border-gray-700/50";
+                    return (
+                      <tr key={v.id} className="border-b border-white/10 hover:bg-white/5 transition">
+                        <td className="px-4 py-3 text-sm text-white truncate max-w-xs">{v.vendorName}</td>
+                        <td className="px-4 py-3 text-sm text-slate-300 truncate">{v.domain || "—"}</td>
+                        <td className="px-4 py-3 text-sm">
+                          <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+                            v.status === "VERIFIED"
+                              ? "bg-green-900/30 text-green-300 border border-green-700/50"
+                              : v.status === "FLAGGED"
+                                ? "bg-red-900/30 text-red-300 border border-red-700/50"
+                                : "bg-slate-900/30 text-slate-400 border border-slate-700/50"
+                          }`}>
+                            {v.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-sm text-slate-300">{v.riskScore}/100</td>
+                        <td className="px-4 py-3 text-sm">
+                          <span className={`px-2 py-0.5 rounded text-xs font-medium ${riskColor} border`}>
+                            {v.riskLevel}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-sm text-slate-400">
+                          {v.verifiedAt ? new Date(v.verifiedAt).toLocaleString() : "—"}
+                        </td>
+                        <td className="px-4 py-3 text-sm flex gap-1">
+                          <button
+                            onClick={() => {}}
+                            className="px-2 py-1 rounded text-xs bg-white/5 text-slate-300 hover:bg-white/10 transition"
+                          >
+                            Details
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {vendorVerifications.length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-4 text-center text-slate-400 text-sm">
+                        No vendor verifications yet. Verify your first vendor below.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
       </main>
 
@@ -577,6 +712,60 @@ export default function OsintPage() {
                 <button
                   type="button"
                   onClick={() => setSourceFormOpen(false)}
+                  className="flex-1 rounded-xl px-4 py-2.5 bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 hover:text-white transition"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {vendorFormOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            onClick={() => setVendorFormOpen(false)}
+          />
+          <div className="relative bg-white/10 border border-white/20 rounded-2xl p-6 w-full max-w-md text-slate-300">
+            <h2 className="text-lg font-bold text-white mb-4">Verify Vendor / Organization</h2>
+            <p className="text-xs text-slate-500 mb-4">
+              Passive verification only — WHOIS, SSL, DNS records. No personal data collection.
+            </p>
+            <form onSubmit={handleVerifyVendor} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Vendor / Company Name</label>
+                <input
+                  type="text"
+                  value={newVendor.vendorName}
+                  onChange={(e) => setNewVendor({ ...newVendor, vendorName: e.target.value })}
+                  placeholder="e.g. Acme Corp, PT Sejahtera Abadi"
+                  className="w-full rounded-lg px-3 py-2 border border-white/10 bg-white/5 text-white focus:ring-2 focus:ring-cyan-500 outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Domain (optional)</label>
+                <input
+                  type="text"
+                  value={newVendor.domain}
+                  onChange={(e) => setNewVendor({ ...newVendor, domain: e.target.value })}
+                  placeholder="e.g. acme-corp.com"
+                  className="w-full rounded-lg px-3 py-2 border border-white/10 bg-white/5 text-white focus:ring-2 focus:ring-cyan-500 outline-none"
+                />
+                <p className="text-[10px] text-slate-500 mt-1">Domain enables WHOIS, SSL, and DNS checks.</p>
+              </div>
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="submit"
+                  disabled={vendorLoading}
+                  className="flex-1 rounded-xl px-4 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-medium transition disabled:opacity-50"
+                >
+                  {vendorLoading ? "Verifying..." : "Verify Vendor"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVendorFormOpen(false)}
                   className="flex-1 rounded-xl px-4 py-2.5 bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 hover:text-white transition"
                 >
                   Cancel

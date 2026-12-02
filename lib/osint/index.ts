@@ -1,4 +1,5 @@
 export { runCollection, runAllCollections, getStats, getSources, getFindings, createSource, toggleSource, deleteSource, resolveAlert, createAlert, getUnresolvedAlerts } from './service'
+export { verifyVendor } from './collectors/vendor'
 export type {
   OsintSourceType,
   OsintCollectionStatus,

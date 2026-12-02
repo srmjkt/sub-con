@@ -167,6 +167,7 @@ export async function getStats(): Promise<OsintStats> {
     enabledSources,
     totalCollections,
     totalFindings,
+    totalVendorVerifications,
     findingsBySeverityRows,
     findingsByCategoryRows,
     recentFindings,
@@ -175,6 +176,7 @@ export async function getStats(): Promise<OsintStats> {
     prisma.osintSource.count({ where: { isEnabled: true } }),
     prisma.osintCollection.count(),
     prisma.osintFinding.count(),
+    prisma.vendorVerification.count(),
     prisma.osintFinding.groupBy({
       by: ['severity'],
       _count: { severity: true },
@@ -208,6 +210,7 @@ export async function getStats(): Promise<OsintStats> {
     enabledSources,
     totalCollections,
     totalFindings,
+    totalVendorVerifications,
     findingsBySeverity,
     findingsByCategory,
     recentFindings: recentFindings.map((f) => ({
