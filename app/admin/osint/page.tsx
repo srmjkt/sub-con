@@ -83,6 +83,8 @@ export default function OsintPage() {
   const [vendorVerifications, setVendorVerifications] = useState<any[]>([]);
   const [vendorLoading, setVendorLoading] = useState(false);
   const [vendorFormOpen, setVendorFormOpen] = useState(false);
+  const [vendorDetailOpen, setVendorDetailOpen] = useState(false);
+  const [selectedVendor, setSelectedVendor] = useState<any>(null);
   const [newVendor, setNewVendor] = useState({
     vendorName: "",
     domain: "",
@@ -628,7 +630,10 @@ export default function OsintPage() {
                         </td>
                         <td className="px-4 py-3 text-sm flex gap-1">
                           <button
-                            onClick={() => {}}
+                            onClick={() => {
+                              setSelectedVendor(v);
+                              setVendorDetailOpen(true);
+                            }}
                             className="px-2 py-1 rounded text-xs bg-white/5 text-slate-300 hover:bg-white/10 transition"
                           >
                             Details
@@ -772,6 +777,112 @@ export default function OsintPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {vendorDetailOpen && selectedVendor && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            onClick={() => setVendorDetailOpen(false)}
+          />
+          <div className="relative bg-white/10 border border-white/20 rounded-2xl p-6 w-full max-w-2xl text-slate-300">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-bold text-white">Vendor Details</h2>
+              <button
+                onClick={() => setVendorDetailOpen(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div className="flex items-center gap-4">
+                <div>
+                  <h3 className="text-white font-semibold">{selectedVendor.vendorName}</h3>
+                  <p className="text-slate-400 text-xs">{selectedVendor.domain || "No domain"}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+                    selectedVendor.riskLevel === "CRITICAL"
+                      ? "bg-red-900/30 text-red-300 border border-red-700/50"
+                      : selectedVendor.riskLevel === "HIGH"
+                        ? "bg-orange-900/30 text-orange-300 border border-orange-700/50"
+                        : selectedVendor.riskLevel === "MEDIUM"
+                          ? "bg-yellow-900/30 text-yellow-300 border border-yellow-700/50"
+                          : "bg-gray-900/30 text-gray-400 border border-gray-700/50"
+                  }`}>
+                    {selectedVendor.riskLevel}
+                  </span>
+                  <span className="text-slate-400 text-xs">{selectedVendor.riskScore}/100</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-4 text-xs text-slate-400">
+                <span>
+                  <span className="font-semibold text-white">Status:</span> {selectedVendor.status}
+                </span>
+                <span>
+                  <span className="font-semibold text-white">Verified:</span>{" "}
+                  {selectedVendor.verifiedAt
+                    ? new Date(selectedVendor.verifiedAt).toLocaleString()
+                    : "—"}
+                </span>
+                <span>
+                  <span className="font-semibold text-white">Verified by:</span>{" "}
+                  {selectedVendor.verifiedBy?.name || "—"}
+                </span>
+              </div>
+              <div>
+                <h4 className="text-xs font-semibold text-slate-400 uppercase mb-2">Findings</h4>
+                {selectedVendor.findings && selectedVendor.findings.length > 0 ? (
+                  <div className="space-y-3">
+                    {selectedVendor.findings.map((f: any, idx: number) => (
+                      <div key={idx} className="rounded-lg border border-white/10 bg-white/5 p-3">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-sm font-medium text-white">{f.title}</span>
+                          <span className={`px-1 py-0.5 rounded text-[10px] font-medium ${
+                            f.severity === "CRITICAL"
+                              ? "bg-red-900/30 text-red-300 border border-red-700/50"
+                              : f.severity === "HIGH"
+                                ? "bg-orange-900/30 text-orange-300 border border-orange-700/50"
+                                : f.severity === "MEDIUM"
+                                  ? "bg-yellow-900/30 text-yellow-300 border border-yellow-700/50"
+                                  : "bg-gray-900/30 text-gray-400 border border-gray-700/50"
+                          }`}>
+                            {f.severity}
+                          </span>
+                        </div>
+                        {f.description && (
+                          <p className="text-xs text-slate-300 mb-1">{f.description}</p>
+                        )}
+                        <div className="flex items-center gap-2 text-[10px] text-slate-500">
+                          <span className="font-semibold">Category:</span> {f.category}
+                        </div>
+                        {f.evidence && (
+                          <div className="mt-2">
+                            <p className="text-[10px] font-semibold text-slate-400 mb-1">Evidence:</p>
+                            <pre className="text-[10px] text-slate-300 bg-slate-900/50 p-2 rounded overflow-x-auto">
+                              {JSON.stringify(f.evidence, null, 2)}
+                            </pre>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500 text-center py-4">No findings recorded.</p>
+                )}
+              </div>
+            </div>
+            <div className="mt-6 flex justify-end">
+              <button
+                onClick={() => setVendorDetailOpen(false)}
+                className="rounded-xl px-4 py-2.5 bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 hover:text-white transition"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}
